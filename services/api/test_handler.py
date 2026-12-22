@@ -66,6 +66,21 @@ class ApiResponseTests(unittest.TestCase):
         self.assertEqual(response["statusCode"], 200)
         self.assertEqual(json.loads(response["body"]), {"employees": []})
 
+    def test_admin_group_in_http_api_bracket_format_can_list_employees(self):
+        # Real API Gateway HTTP API JWT claim rendering: "[hr-admins]" / "[Employee hr-admins]".
+        for rendered in ("[hr-admins]", "[Employee hr-admins]"):
+            table = Mock()
+            table.scan.return_value = {"Items": []}
+            claims = {"email": "hr@example.com", "cognito:groups": rendered}
+            with patch.object(handler, "_employees_table", return_value=table):
+                response = handler.lambda_handler(event("GET", "/employees", claims=claims), None)
+            self.assertEqual(response["statusCode"], 200, rendered)
+
+    def test_bracket_format_without_admin_group_is_denied(self):
+        claims = {"email": "e@example.com", "cognito:groups": "[Employee]"}
+        response = handler.lambda_handler(event("GET", "/employees", claims=claims), None)
+        self.assertEqual(response["statusCode"], 403)
+
     def test_employee_can_read_own_profile_but_execution_arn_is_hidden(self):
         employee = {"employee_id": "emp-1", "email": "employee@example.com", "cognito_sub": "cognito-sub-123", "execution_arn": "secret-arn"}
         table = Mock()

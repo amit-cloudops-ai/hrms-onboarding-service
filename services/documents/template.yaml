@@ -133,11 +133,26 @@ Resources:
       Principal: events.amazonaws.com
       SourceArn: !GetAtt DocumentsObjectCreatedRule.Arn
 
+  DocumentsFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/hrms-team-documents-${AWS::StackName}
+      # Sprint cost optimisation: auto-created Lambda log groups never expire.
+      RetentionInDays: 14
+
   DocumentsFunction:
     Type: AWS::Serverless::Function
     Properties:
+      Role: !GetAtt DocumentsFunctionRole.Arn
       FunctionName: !Sub hrms-team-documents-${AWS::StackName}
       Runtime: python3.12
+      # Sprint: Graviton (cost), X-Ray active tracing, bounded log retention.
+      Architectures: [arm64]
+      Tracing: Active
+      Layers:
+        - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:017000801446:layer:AWSLambdaPowertoolsPythonV3-python312-arm64:30
+      LoggingConfig:
+        LogGroup: !Ref DocumentsFunctionLogGroup
       Handler: handler.lambda_handler
       CodeUri: .
       MemorySize: 256
@@ -150,42 +165,62 @@ Resources:
           SNS_TOPIC_ARN: !Ref DocumentRejectedTopic
           WORKFLOW_FUNCTION_NAME: !Ref WorkflowFunctionName
           UPLOAD_URL_TTL_SECONDS: !Ref UploadUrlTtlSeconds
+
+  DocumentsFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      # Sprint security hardening: explicit least-privilege role (replaces SAM-generated role
+      # that carried AWS managed policies with Resource "*").
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
       Policies:
-        - Statement:
-            - Sid: ReadEmployeeRecords
-              Effect: Allow
-              Action:
-                - dynamodb:GetItem
-              Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${EmployeesTableName}
-
-            - Sid: ManageDocumentMetadata
-              Effect: Allow
-              Action:
-                - dynamodb:GetItem
-                - dynamodb:PutItem
-                - dynamodb:UpdateItem
-                - dynamodb:DeleteItem
-              Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${DocumentsTableName}
-
-            - Sid: ManageDocumentObjects
-              Effect: Allow
-              Action:
-                - s3:PutObject
-                - s3:GetObject
-                - s3:DeleteObject
-              Resource: !Sub ${DocumentsBucket.Arn}/*
-
-            - Sid: InvokeTrustedWP2Callback
-              Effect: Allow
-              Action:
-                - lambda:InvokeFunction
-              Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${WorkflowFunctionName}'
-
-            - Sid: NotifyHR
-              Effect: Allow
-              Action:
-                - sns:Publish
-              Resource: !Ref DocumentRejectedTopic
+        - PolicyName: runtime
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub '${DocumentsFunctionLogGroup.Arn}'
+              - Sid: ReadEmployeeRecords
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${EmployeesTableName}
+              - Sid: ManageDocumentMetadata
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:DeleteItem
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${DocumentsTableName}
+              - Sid: ManageDocumentObjects
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                  - s3:DeleteObject
+                Resource: !Sub ${DocumentsBucket.Arn}/*
+              - Sid: InvokeTrustedWP2Callback
+                Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${WorkflowFunctionName}'
+              - Sid: NotifyHR
+                Effect: Allow
+                Action:
+                  - sns:Publish
+                Resource: !Ref DocumentRejectedTopic
+              - Sid: WriteXRayTraces
+                Effect: Allow
+                Action: [xray:PutTraceSegments, xray:PutTelemetryRecords, xray:GetSamplingRules, xray:GetSamplingTargets]
+                # X-Ray has no resource-level permissions; this is the only Resource "*" in the role.
+                Resource: '*'
 
 Outputs:
   DocumentsFunctionArn:
