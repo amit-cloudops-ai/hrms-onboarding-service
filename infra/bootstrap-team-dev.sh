@@ -54,4 +54,18 @@ sam_stack services/api/template.yaml .aws-sam/team-api hrms-team-api CognitoUser
 
 printf '\nHRMS TEAM-DEV BOOTSTRAPPED\nAPI: %s\nPortal: %s\nDashboard: %s\nUser pool: %s\n' \
   "$(out hrms-team-api ApiEndpoint)" "$PORTAL_ORIGIN" "$DASHBOARD_ORIGIN" "$USER_POOL_ID"
-echo "Next: bash infra/deploy-team-dev.sh path (HOSTING_STACK/BUCKET_STACK=$HOSTING_STACK) publishes the frontends."
+
+# Publish both SPAs to the hosting stack created above (single stack owns buckets + distributions).
+# Skip with PUBLISH_FRONTENDS=0 (for example when only the backend changed).
+if [[ "${PUBLISH_FRONTENDS:-1}" == "1" ]]; then
+  API_URL="$(out hrms-team-api ApiEndpoint)"; COGNITO_DOMAIN="$(out hrms-team-foundation CognitoHostedUiDomain)"
+  for app in portal hr-dashboard; do
+    if [[ "$app" == portal ]]; then origin="$PORTAL_ORIGIN"; prefix=Portal; else origin="$DASHBOARD_ORIGIN"; prefix=Dashboard; fi
+    printf 'VITE_USE_MOCK=false\nVITE_API_BASE_URL=%s\nVITE_COGNITO_DOMAIN=%s\nVITE_COGNITO_CLIENT_ID=%s\nVITE_COGNITO_REDIRECT_URI=%s/\nVITE_COGNITO_LOGOUT_URI=%s/\n' \
+      "$API_URL" "$COGNITO_DOMAIN" "$USER_POOL_CLIENT_ID" "$origin" "$origin" > "frontend/$app/.env.production"
+    (cd "frontend/$app" && npm ci && npm run build)
+    aws s3 sync "frontend/$app/dist" "s3://$(out "$HOSTING_STACK" "${prefix}BucketName")" --delete --region "$REGION"
+    aws cloudfront create-invalidation --distribution-id "$(out "$HOSTING_STACK" "${prefix}DistributionId")" --paths "/*" >/dev/null
+    echo "$app published to $origin"
+  done
+fi
