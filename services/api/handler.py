@@ -10,6 +10,7 @@ import base64
 import json
 import logging
 import os
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -83,7 +84,11 @@ def _is_admin(claims: dict[str, Any]) -> bool:
             decoded = json.loads(groups)
             groups = decoded if isinstance(decoded, list) else [groups]
         except json.JSONDecodeError:
-            groups = [part.strip() for part in groups.split(",") if part.strip()]
+            # API Gateway HTTP API JWT authorizers render list claims as "[g1 g2]" (not JSON).
+            inner = groups.strip()
+            if inner.startswith("[") and inner.endswith("]"):
+                inner = inner[1:-1]
+            groups = [part for part in re.split(r"[,\s]+", inner) if part]
 
     allowed = isinstance(groups, list) and configured in groups
     if not allowed:
@@ -479,6 +484,16 @@ def _dispatch(event: dict[str, Any], *, employees_table: Any | None = None,
             return _error(502, "WORKFLOW_FAILURE", "Stage completion could not be submitted.")
 
     return _error(404, "NOT_FOUND", "Route not found.")
+
+
+# Sprint: X-Ray subsegments for boto3 calls (aws_xray_sdk ships in the Powertools layer).
+if __import__("os").environ.get("AWS_LAMBDA_FUNCTION_NAME"):
+    try:
+        from aws_xray_sdk.core import patch as _xray_patch
+
+        _xray_patch(("boto3", "botocore"))
+    except ImportError:  # layer absent (local runs, unit tests)
+        pass
 
 
 def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:

@@ -195,3 +195,7 @@ The original team pull requests and author history are retained in GitHub. The d
 
 **Maintainer:** [Amit Madakatti](https://github.com/amit-cloudops-ai)  
 **Repository:** [hrms-onboarding-service](https://github.com/amit-cloudops-ai/hrms-onboarding-service)
+
+## Production hardening sprint
+
+Hardened for production in the [production-hardening sprint](https://github.com/amit-cloudops-ai/production-hardening-sprint): X-Ray tracing on every Lambda, least-privilege IAM (before/after in [`docs/iam/hrms.md`](https://github.com/amit-cloudops-ai/production-hardening-sprint/blob/main/docs/iam/hrms.md)), alarms on error rate > 5 % and P95 > 3 s feeding SNS email, a unified CloudWatch dashboard, a cost optimisation and an Artillery load test. Runbook: [`docs/runbooks/hrms.md`](https://github.com/amit-cloudops-ai/production-hardening-sprint/blob/main/docs/runbooks/hrms.md).

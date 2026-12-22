@@ -59,6 +59,16 @@ def record_policy_acceptance(event: dict[str, Any], *, table=None, now=None) -> 
     )
     return {"ok":True,"employee_id":employee_id,"stage":"policy_signoff","status":"accepted","already_accepted":False,"policy":{"policy_id":policy_id,"version":version},"accepted_at":accepted_at}
 
+# Sprint: X-Ray subsegments for boto3 calls (aws_xray_sdk ships in the Powertools layer).
+if __import__("os").environ.get("AWS_LAMBDA_FUNCTION_NAME"):
+    try:
+        from aws_xray_sdk.core import patch as _xray_patch
+
+        _xray_patch(("boto3", "botocore"))
+    except ImportError:  # layer absent (local runs, unit tests)
+        pass
+
+
 def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     mode=os.environ.get("MODE","").strip()
     if mode not in {"simulated","real"}: return {"ok":False,"error":"MODE must be explicitly configured as simulated or real"}

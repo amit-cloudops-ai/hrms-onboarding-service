@@ -14,3 +14,5 @@ build-ApiFunction:
 	cp services/identity/handler.py "$(ARTIFACTS_DIR)/services/identity/handler.py"
 	cp services/workflow/handler.py "$(ARTIFACTS_DIR)/services/workflow/handler.py"
 	cp services/workflow/callbacks.py "$(ARTIFACTS_DIR)/services/workflow/callbacks.py"
+	cp services/workflow/completion.py "$(ARTIFACTS_DIR)/services/workflow/completion.py"
+	cp services/workflow/reconciliation.py "$(ARTIFACTS_DIR)/services/workflow/reconciliation.py"

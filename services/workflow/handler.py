@@ -234,6 +234,16 @@ def send_reminder(event,*,table=None,sns=None,now=None):
     client.publish(TopicArn=topic,Subject="HRMS onboarding reminder",Message=json.dumps({"employee_id":employee_id,"stage":stage,"reminder_count":count,"reminder_time":now or _now()}))
     return {"ok":True,"employee_id":employee_id,"stage":stage,"reminder_count":count}
 
+# Sprint: X-Ray subsegments for boto3 calls (aws_xray_sdk ships in the Powertools layer).
+if __import__("os").environ.get("AWS_LAMBDA_FUNCTION_NAME"):
+    try:
+        from aws_xray_sdk.core import patch as _xray_patch
+
+        _xray_patch(("boto3", "botocore"))
+    except ImportError:  # layer absent (local runs, unit tests)
+        pass
+
+
 def lambda_handler(event,context):
     if not isinstance(event,dict):
         raise ValueError("Event must be a JSON object")
